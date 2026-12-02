@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eslint-plugin-webhook-safety</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:48px 24px}
+h1{font-size:2rem;margin:0 0 8px}
+.desc{color:#9da7b3;font-size:1.1rem;margin:0 0 8px}
+.forknote{background:#1c2129;border:1px solid #30363d;border-radius:8px;padding:10px 14px;color:#9da7b3;font-size:.9rem;margin:16px 0}
+.forknote a{color:#6ea8fe}
+article{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:24px 28px;margin-top:20px}
+article h1,article h2,article h3{margin-top:1.2em}
+article a{color:#6ea8fe}
+article img{max-width:100%}
+article pre{background:#0d1117;padding:12px;border-radius:8px;overflow-x:auto}
+article code{background:#1c2129;padding:2px 6px;border-radius:4px;font-size:.9em}
+article pre code{background:none;padding:0}
+footer{margin-top:28px;font-size:.95rem}
+footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radius:8px;padding:10px 16px;display:inline-block}
+</style></head><body><main>
+<h1>eslint-plugin-webhook-safety</h1>
+<p class="desc">ESLint rules for Stripe webhook handlers: raw body, signature checks, idempotenc</p>
+<div class="forknote">This is a fork of <a href="https://github.com/Krrishkumar125/eslint-plugin-webhook-safety">Krrishkumar125/eslint-plugin-webhook-safety</a>, kept for reference and contributions. It is not an original project.</div>
+<article><h1>eslint-plugin-webhook-safety</h1>
+<p><a href="https://github.com/Krrishkumar125/eslint-plugin-webhook-safety/actions/workflows/ci.yml"><img src="https://github.com/Krrishkumar125/eslint-plugin-webhook-safety/actions/workflows/ci.yml/badge.svg" alt="CI" style="max-width: 100%;"></a><br>
+<a href="https://www.npmjs.com/package/eslint-plugin-webhook-safety" rel="nofollow"><img src="https://camo.githubusercontent.com/770cb97a8bc75407ffa1464162ffc812a8117be5f7a46290494ffbc122078132/68747470733a2f2f696d672e736869656c64732e696f2f6e706d2f762f65736c696e742d706c7567696e2d776562686f6f6b2d736166657479" alt="npm" data-canonical-src="https://img.shields.io/npm/v/eslint-plugin-webhook-safety" style="max-width: 100%;"></a><br>
+<a href="https://www.npmjs.com/package/eslint-plugin-webhook-safety" rel="nofollow"><img src="https://camo.githubusercontent.com/0c655f228950b2ee0c4c9311e476514f92d611e5bb38b4e21a814e6f3848c826/68747470733a2f2f696d672e736869656c64732e696f2f6e706d2f646d2f65736c696e742d706c7567696e2d776562686f6f6b2d736166657479" alt="downloads" data-canonical-src="https://img.shields.io/npm/dm/eslint-plugin-webhook-safety" style="max-width: 100%;"></a></p>
+<p>ESLint rules that catch the Stripe webhook bugs that only show up in production:</p>
+<ul>
+<li>the body was parsed before the signature check, so every event fails;</li>
+<li>the signature is never checked;</li>
+<li>duplicate deliveries are processed twice;</li>
+<li>retries enqueue the same BullMQ job twice.</li>
+</ul>
+<p>The static half of <a href="https://github.com/Krrishkumar125/webhook-crash-lab">webhook-crash-lab</a>.<br>
+This plugin finds the bug in your editor, and crash-lab proves the fix against a running server.</p>
+<h2>60-second start</h2>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm i -D eslint eslint-plugin-webhook-safety</pre></div>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-c">// eslint.config.js</span>
+<span class="pl-k">import</span> <span class="pl-s1">webhookSafety</span> <span class="pl-k">from</span> <span class="pl-s">'eslint-plugin-webhook-safety'</span><span class="pl-kos">;</span>
+
+<span class="pl-k">export</span> <span class="pl-k">default</span> <span class="pl-kos">[</span>
+  <span class="pl-s1">webhookSafety</span><span class="pl-kos">.</span><span class="pl-c1">configs</span><span class="pl-kos">.</span><span class="pl-c1">recommended</span><span class="pl-kos">,</span> <span class="pl-c">// or .strict</span>
+<span class="pl-kos">]</span><span class="pl-kos">;</span></pre></div>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-c">// server.js</span>
+<span class="pl-s1">app</span><span class="pl-kos">.</span><span class="pl-en">use</span><span class="pl-kos">(</span><span class="pl-s1">express</span><span class="pl-kos">.</span><span class="pl-en">json</span><span class="pl-kos">(</span><span class="pl-kos">)</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-s1">app</span><span class="pl-kos">.</span><span class="pl-en">post</span><span class="pl-kos">(</span><span class="pl-s">'/webhooks/stripe'</span><span class="pl-kos">,</span> <span class="pl-k">async</span> <span class="pl-kos">(</span><span class="pl-s1">req</span><span class="pl-kos">,</span> <span class="pl-s1">res</span><span class="pl-kos">)</span> <span class="pl-c1">=&gt;</span> <span class="pl-kos">{</span>
+  <span class="pl-k">const</span> <span class="pl-s1">event</span> <span class="pl-c1">=</span> <span class="pl-s1">stripe</span><span class="pl-kos">.</span><span class="pl-c1">webhooks</span><span class="pl-kos">.</span><span class="pl-en">constructEvent</span><span class="pl-kos">(</span><span class="pl-s1">req</span><span class="pl-kos">.</span><span class="pl-c1">body</span><span class="pl-kos">,</span> <span class="pl-s1">sig</span><span class="pl-kos">,</span> <span class="pl-s1">secret</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+  <span class="pl-k">await</span> <span class="pl-s1">emailQueue</span><span class="pl-kos">.</span><span class="pl-en">add</span><span class="pl-kos">(</span><span class="pl-s">'receipt'</span><span class="pl-kos">,</span> <span class="pl-kos">{</span> <span class="pl-c1">to</span>: <span class="pl-s1">event</span><span class="pl-kos">.</span><span class="pl-c1">data</span><span class="pl-kos">.</span><span class="pl-c1">object</span><span class="pl-kos">.</span><span class="pl-c1">customer_email</span> <span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span>
+<span class="pl-kos">}</span><span class="pl-kos">)</span><span class="pl-kos">;</span></pre></div>
+<pre lang="text" class="notranslate"><code class="notranslate">$ npx eslint server.js
+  2:1  error    `app.use(express.json())` on line 1 runs before this webhook route and parses the body ...  webhook-safety/require-raw-body
+  4:9  warning  Consider a duplicate-event check: Stripe can deliver `event` more than once ...                 webhook-safety/require-idempotency
+  4:9  warning  Webhook deliveries are retried, so this queue.add() will enqueue the same work twice ...      webhook-safety/bullmq-require-job-id
+</code></pre>
+<h2>Rules</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Rule</th>
+<th>What it catches</th>
+<th>recommended</th>
+<th>strict</th>
+<th>💡</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="docs/rules/require-raw-body.md">require-raw-body</a></td>
+<td><code class="notranslate">express.json()</code> / <code class="notranslate">req.json()</code> / <code class="notranslate">JSON.stringify</code> before <code class="notranslate">constructEvent</code></td>
+<td>error</td>
+<td>error</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><a href="docs/rules/require-signature-verification.md">require-signature-verification</a></td>
+<td>webhook route or Next.js <code class="notranslate">POST</code> with no signature check</td>
+<td>error</td>
+<td>error</td>
+<td></td>
+</tr>
+<tr>
+<td><a href="docs/rules/require-idempotency.md">require-idempotency</a></td>
+<td>DB/queue/email/payment write in the handler with no <code class="notranslate">event.id</code> dedupe</td>
+<td>warn</td>
+<td>error</td>
+<td></td>
+</tr>
+<tr>
+<td><a href="docs/rules/bullmq-require-job-id.md">bullmq-require-job-id</a></td>
+<td><code class="notranslate">queue.add()</code> in a webhook handler without <code class="notranslate">jobId</code></td>
+<td>warn</td>
+<td>error</td>
+<td>✅</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<p>The rules are tuned for <strong>low false positives</strong>. When in doubt (custom middleware, the event passed to a<br>
+helper, options passed as a variable) they stay quiet. Each rule doc lists exactly what triggers it.</p>
+<p>Supports Express, Hono, Fastify-style routers and the Next.js App Router, in JavaScript and TypeScript.</p>
+<h3>TypeScript</h3>
+<p>ESLint only lints <code class="notranslate">.ts</code> files that some config object matches, so pair the plugin with<br>
+<code class="notranslate">typescript-eslint</code> (or at least its parser):</p>
+<div class="highlight highlight-source-js"><pre class="notranslate"><span class="pl-c">// eslint.config.js</span>
+<span class="pl-k">import</span> <span class="pl-s1">tseslint</span> <span class="pl-k">from</span> <span class="pl-s">'typescript-eslint'</span><span class="pl-kos">;</span>
+<span class="pl-k">import</span> <span class="pl-s1">webhookSafety</span> <span class="pl-k">from</span> <span class="pl-s">'eslint-plugin-webhook-safety'</span><span class="pl-kos">;</span>
+
+<span class="pl-k">export</span> <span class="pl-k">default</span> <span class="pl-kos">[</span>...<span class="pl-s1">tseslint</span><span class="pl-kos">.</span><span class="pl-c1">configs</span><span class="pl-kos">.</span><span class="pl-c1">recommended</span><span class="pl-kos">,</span> <span class="pl-s1">webhookSafety</span><span class="pl-kos">.</span><span class="pl-c1">configs</span><span class="pl-kos">.</span><span class="pl-c1">recommended</span><span class="pl-kos">]</span><span class="pl-kos">;</span></pre></div>
+<h3>Legacy <code class="notranslate">.eslintrc</code> (ESLint 8)</h3>
+<div class="highlight highlight-source-json"><pre class="notranslate">{ <span class="pl-ent">"extends"</span>: [<span class="pl-s"><span class="pl-pds">"</span>plugin:webhook-safety/legacy-recommended<span class="pl-pds">"</span></span>] }</pre></div>
+<h2>Requirements</h2>
+<p>ESLint 8.57+, 9 or 10 (flat config, or <code class="notranslate">.eslintrc</code> via the legacy configs) and Node ≥ 20. Every release is<br>
+smoke-tested from the packed tarball against ESLint 8.57 (flat and legacy), 9, 10 and <code class="notranslate">@typescript-eslint/parser</code>.</p>
+<h2>Sibling packages</h2>
+<p>Other tools by the same author:</p>
+<ul>
+<li><a href="https://www.npmjs.com/package/secret-blast-radius" rel="nofollow">secret-blast-radius</a>: what a malicious npm install could steal, plus a rotation plan</li>
+<li><a href="https://www.npmjs.com/package/zod-india" rel="nofollow">zod-india</a>: Zod schemas for GSTIN, PAN, IFSC, UPI and Aadhaar</li>
+<li><a href="https://www.npmjs.com/package/create-bullmq-app" rel="nofollow">create-bullmq-app</a>: scaffold a production BullMQ + TypeScript service</li>
+<li><a href="https://www.npmjs.com/package/webhook-crash-lab" rel="nofollow">webhook-crash-lab</a>: crash-test webhook handlers against duplicates and races</li>
+<li><a href="https://www.npmjs.com/package/webhook-crash-lab-mcp" rel="nofollow">webhook-crash-lab-mcp</a>: MCP server so coding agents can run webhook-crash-lab</li>
+<li><a href="https://www.npmjs.com/package/eslint-plugin-bullmq" rel="nofollow">eslint-plugin-bullmq</a>: lint rules for BullMQ production pitfalls</li>
+</ul>
+<h2>License</h2>
+<p>MIT © Krrish Kumar</p></article>
+<footer><a href="https://github.com/ZiadtahaM/eslint-plugin-webhook-safety">View on GitHub</a></footer>
+</main></body></html>
